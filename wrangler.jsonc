@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // موقع Cloudflare Pages: الملفات + وظائف /api اللي توصل على غرف اللعب.
+  "name": "mafia-aljeeran",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom", "script_name": "mafia-aljeeran-rooms" }]
+  }
+}

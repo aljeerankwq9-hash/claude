@@ -1,0 +1,30 @@
+{
+  "name": "mafia-aljeeran",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "test": "vitest run",
+    "voices": "python3 scripts/make_voices.py",
+    "e2e": "node tests/e2e/full-game.mjs",
+    "deploy:worker": "wrangler deploy --config worker/wrangler.jsonc",
+    "deploy:pages": "wrangler pages deploy --branch main --commit-dirty=true",
+    "deploy": "npm run build && npm run deploy:worker && npm run deploy:pages"
+  },
+  "dependencies": {
+    "@fontsource-variable/cairo": "^6.0.0",
+    "htm": "^3.1.1",
+    "preact": "^11.3.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0",
+    "ws": "^8.23.4"
+  }
+}
