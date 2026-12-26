@@ -96,6 +96,15 @@ function Deal({ n, cards }) {
   return html`<p class="deal">${parts.map(([c, t]) => html`<span><b>${c}</b> ${t}</span>`)}${cards.length ? html`<span><b>+${cards.length}</b> مضاف</span>` : ''}</p>`;
 }
 
+/** لاعبين يلعبون لحالهم، عشان المضيف يجرّب بروحه */
+function Bots({ n, bots }) {
+  const add = (k) => { fx('pick'); send({ t: 'bots_add', n: k }); };
+  return html`<div class="bots"><p>تبي تجرّب بروحك؟ ضيف لاعبين يلعبون لحالهم.</p>
+    <div><${Btn} kind="soft" icon="plus" sfx=${null} disabled=${n >= MAX_PLAYERS} onClick=${() => add(1)}>لاعب تجريبي</${Btn}>
+      <${Btn} kind="soft" icon="plus" sfx=${null} disabled=${n >= MAX_PLAYERS} onClick=${() => add(5)}>5 مرة وحدة</${Btn}>
+      ${bots > 0 && html`<${Btn} kind="soft" icon="trash" onClick=${() => send({ t: 'bots_clear' })}>شيل التجريبيين</${Btn}>`}</div></div>`;
+}
+
 const TIMES = {
   discussion: ['النقاش', [[60, 'دقيقة'], [120, 'دقيقتين'], [180, '3 د'], [300, '5 د']]],
   vote: ['التصويت', [[20, '20 ث'], [32, '32 ث'], [45, '45 ث'], [60, '60 ث']]],
@@ -110,9 +119,10 @@ export function Lobby({ g }) {
       <div><p>رقم اللعبة</p><b class="code" dir="ltr">${g.code}</b><${Btn} kind="soft" icon="share" onClick=${() => share(g.code)}>أرسل الرابط</${Btn}></div>
     </section>
     <section class="block"><h2>اللاعبين <b>${n}</b></h2>
-      <${Roster} players=${g.players.map((p) => ({ ...p, alive: true }))} extra=${(p) => html`${p.host ? html`<em>المضيف</em>` : ''}${host && p.id !== g.you.id
-        ? html`<button type="button" class="kick" aria-label=${`طلّع ${p.name}`} onClick=${() => ask(`تطلّع ${p.name} من اللعبة؟`, 'طلّعه', () => send({ t: 'kick', id: p.id }))}><${Icon} n="x" /></button>` : ''}`} />
-      <${Deal} n=${n} cards=${g.cards} /></section>
+      <${Roster} players=${g.players.map((p) => ({ ...p, alive: true }))} extra=${(p) => html`${p.host ? html`<em>المضيف</em>` : ''}${p.bot ? html`<em>تجريبي</em>` : ''}${host && p.id !== g.you.id
+        ? html`<button type="button" class="kick" aria-label=${`طلّع ${p.name}`} onClick=${() => (p.bot ? send({ t: 'kick', id: p.id }) : ask(`تطلّع ${p.name} من اللعبة؟`, 'طلّعه', () => send({ t: 'kick', id: p.id })))}><${Icon} n="x" /></button>` : ''}`} />
+      <${Deal} n=${n} cards=${g.cards} />
+      ${host && html`<${Bots} n=${n} bots=${g.players.filter((p) => p.bot).length} />`}</section>
     <section class="block"><h2>الثيم</h2>
       <div class="themes">${Object.entries(THEME_NAMES).map(([k, t]) => html`
         <button type="button" key=${k} disabled=${!host} aria-pressed=${g.theme === k} class=${g.theme === k ? 'on' : ''}

@@ -82,6 +82,7 @@ export class GameRoom extends DurableObject {
     if (!m || typeof m !== 'object') return;
     const now = Date.now();
     const { pid } = ws.deserializeAttachment() || {};
+    let ticked = false;
     try {
       if (!pid) {
         if (m.t === 'hello') {
@@ -96,13 +97,13 @@ export class GameRoom extends DurableObject {
         } else return;
       } else {
         // لو المنبه تأخر، لا نقبل اختيار بعد انتهاء الوقت
-        this.engine.tick(now);
+        ticked = this.engine.tick(now);
         this.engine.handle(pid, m, now);
       }
     } catch (e) {
       if (!(e instanceof GameError)) throw e;
       ws.send(JSON.stringify({ t: 'err', msg: e.message }));
-      return;
+      if (!ticked) return; // الطلب مرفوض، بس اللي تحرك قبله لازم يوصل للكل
     }
     await this.save();
     this.broadcast();

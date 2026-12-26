@@ -101,6 +101,9 @@ input[type=range]{accent-color:var(--main);width:58%;height:44px}
 .roster .dead b{text-decoration:line-through;text-decoration-thickness:2px}
 .roster .dead{opacity:.62}
 .roster .away{opacity:.5}
+.bots{display:grid;gap:10px;font-size:15px}
+.bots>div{display:flex;flex-wrap:wrap;gap:8px}
+.bots .btn{width:auto}
 .kick{width:40px;height:40px;margin-inline-end:-12px;display:grid;place-items:center}
 .kick .ic{width:18px;height:18px}
 @keyframes pop{from{transform:scale(.6);opacity:0}}

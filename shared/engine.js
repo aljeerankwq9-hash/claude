@@ -3,6 +3,7 @@ import {
   BASE_ROLES, MAX_PLAYERS, MIN_PLAYERS, THEMES, checkWin, cleanCard, cleanName,
   cryptoInt, dealRoles, resolveNight, tallyVotes,
 } from './logic.js';
+import { followKill, freeBotName, retryBots, runBots, scheduleBots } from './bots.js';
 
 export const DURATIONS = {
   countdown: 4000,
@@ -70,6 +71,7 @@ export class Engine {
     this.s.phase = phase;
     this.s.startedAt = now;
     this.s.endsAt = ms == null ? null : now + ms;
+    scheduleBots(this, now);
   }
 
   // ---------- الدخول والخروج ----------
@@ -77,23 +79,47 @@ export class Engine {
     const s = this.s;
     name = cleanName(name);
     if (!name) fail('اكتب اسمك أول');
+    // اللاعب الحقيقي أولى بالمكان وبالاسم من التجريبي
+    if (s.phase === 'lobby' && s.players.length >= MAX_PLAYERS) this.dropBots(1);
     if (s.players.length >= MAX_PLAYERS) fail('اللعبة كاملة، الحد 40 لاعب');
-    if (s.players.some((p) => p.name === name)) fail('في لاعب بهالاسم، غيّر اسمك شوي');
-    const p = {
-      id: randomToken(4), token: randomToken(16), name,
-      online: true, alive: false, role: null, ready: false,
-      selfHealUsed: false, notes: [], revealed: false, left: false,
-    };
-    s.players.push(p);
+    const same = s.players.find((p) => p.name === name);
+    if (same?.bot) same.name = freeBotName(s.players);
+    else if (same) fail('في لاعب بهالاسم، غيّر اسمك شوي');
+    const p = this.seat(name);
     if (!s.hostId) { s.hostId = p.id; s.ownerId = p.id; }
     s.touchedAt = now;
     return p;
   }
 
+  seat(name, bot = false) {
+    const p = {
+      id: randomToken(4), token: bot ? null : randomToken(16), name,
+      online: true, alive: false, role: null, ready: false,
+      selfHealUsed: false, notes: [], revealed: false, left: false,
+    };
+    if (bot) p.bot = true;
+    this.s.players.push(p);
+    return p;
+  }
+
+  addBots(n) {
+    const s = this.s;
+    const room = MAX_PLAYERS - s.players.length;
+    if (room <= 0) fail('اللعبة كاملة، الحد 40 لاعب');
+    for (let i = 0; i < Math.min(room, Math.max(1, Math.round(Number(n)) || 1)); i++) this.seat(freeBotName(s.players), true);
+  }
+
+  /** يشيل آخر n من اللاعبين التجريبيين */
+  dropBots(n = Infinity) {
+    const s = this.s;
+    const out = new Set(s.players.filter((p) => p.bot).reverse().slice(0, n).map((p) => p.id));
+    s.players = s.players.filter((p) => !out.has(p.id));
+  }
+
   setOnline(id, online, now) {
     const s = this.s;
     const p = this.byId(id);
-    if (!p || p.online === online) return false;
+    if (!p || p.bot || p.online === online) return false;
     p.online = online;
     s.touchedAt = now;
     if (online && s.ownerId === id) { s.hostId = id; s.hostOfflineAt = null; }
@@ -106,7 +132,7 @@ export class Engine {
   migrateHost(now) {
     const s = this.s;
     if (!s.hostOfflineAt || now < s.hostOfflineAt + HOST_GRACE) return false;
-    const next = s.players.find((p) => p.online && p.id !== s.hostId);
+    const next = s.players.find((p) => p.online && !p.bot && p.id !== s.hostId);
     if (!next) return false;
     s.hostId = next.id;
     s.hostOfflineAt = null;
@@ -135,7 +161,8 @@ export class Engine {
       s.players = s.players.filter((x) => x.id !== id);
     }
     if (s.ownerId === id || s.hostId === id) {
-      const next = s.players.find((x) => x.online && !x.left) || s.players.find((x) => !x.left);
+      const people = s.players.filter((x) => !x.left && !x.bot);
+      const next = people.find((x) => x.online) || people[0];
       s.hostId = next ? next.id : null;
       if (s.ownerId === id) s.ownerId = s.hostId;
       s.hostOfflineAt = next && !next.online ? now : null;
@@ -146,6 +173,7 @@ export class Engine {
       else if (s.phase === 'reveal') this.maybeEndReveal(now);
       else if (s.phase === 'night') this.maybeEndNight(now);
       else if (s.phase === 'vote') this.maybeEndVote(now);
+      retryBots(this, now);
     }
   }
 
@@ -191,6 +219,14 @@ export class Engine {
         host();
         if (m.id === pid) fail('ما تقدر تطلّع نفسك');
         this.removePlayer(m.id, now);
+        return;
+      case 'bots_add':
+        host(); lobby();
+        this.addBots(m.n);
+        return;
+      case 'bots_clear':
+        host(); lobby();
+        this.dropBots();
         return;
       case 'leave':
         this.removePlayer(pid, now);
@@ -311,7 +347,10 @@ export class Engine {
     if (s.night.picks[p.id] === target) return;
     s.night.picks[p.id] = target;
     // أي تغيير برأي المافيا يفك تأكيد الكل عشان يتفقون من جديد
-    if (kind === 'kill') for (const k of this.killers()) delete s.night.locked[k.id];
+    if (kind === 'kill') {
+      for (const k of this.killers()) delete s.night.locked[k.id];
+      followKill(this, target, now);
+    }
   }
 
   confirm(p, now) {
@@ -424,6 +463,7 @@ export class Engine {
   /** ينادى من المنبه. يرجع true إذا تغيّر شي. */
   tick(now) {
     let changed = this.migrateHost(now);
+    if (runBots(this, now)) changed = true;
     if (this.s.endsAt && now >= this.s.endsAt) { this.advance(now); changed = true; }
     return changed;
   }
@@ -434,7 +474,8 @@ export class Engine {
     const s = this.s;
     const t = [s.touchedAt + ROOM_TTL];
     if (s.endsAt) t.push(s.endsAt);
-    if (s.hostOfflineAt && s.players.some((p) => p.online && p.id !== s.hostId)) t.push(s.hostOfflineAt + HOST_GRACE);
+    if (s.hostOfflineAt && s.players.some((p) => p.online && !p.bot && p.id !== s.hostId)) t.push(s.hostOfflineAt + HOST_GRACE);
+    for (const p of s.players) if (p.act) t.push(p.act);
     return Math.max(now + 20, Math.min(...t));
   }
 
@@ -457,6 +498,7 @@ export class Engine {
         id: p.id, name: p.name, online: p.online, host: p.id === s.hostId,
         alive: p.alive, waiting: !p.role && s.phase !== 'lobby', left: p.left,
       };
+      if (p.bot) o.bot = true;
       if (s.phase === 'reveal') o.ready = p.ready;
       const mate = isBad && p.role?.team === 'mafia';
       if (dealt && p.role && (p.id === pid || ended || ghost || mate || p.revealed)) o.role = pub(p.role);
